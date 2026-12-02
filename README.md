@@ -323,7 +323,7 @@ map onto status codes — never leak `error.details` to the customer, it carries
 internal ids.
 
 ```ts
-import { CommerceError } from "mollie-ecommerce";
+import { CommerceError, money } from "mollie-ecommerce";
 import { commerce } from "./shop.ts";
 
 const STATUS: Record<string, number> = {
@@ -342,6 +342,8 @@ export async function postCheckout(request: Request): Promise<Response> {
       items: cart.items,
       customer: { email: cart.email, locale: cart.locale },
       idempotencyKey: cart.id,
+      // Optional: added to the total and charged with the payment.
+      shipping: money(490, "EUR"),
     });
 
     // 303 so the browser follows with GET.
@@ -1064,6 +1066,7 @@ CREATE TABLE IF NOT EXISTS orders (
   idempotency_key       TEXT,
   currency              TEXT NOT NULL,
   total_cents           INTEGER NOT NULL,
+  shipping_cents        INTEGER,
   amount_refunded_cents INTEGER NOT NULL DEFAULT 0,
   payment_state         TEXT NOT NULL,
   payment_id            TEXT,

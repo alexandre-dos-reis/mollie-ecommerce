@@ -89,6 +89,7 @@ export const OrderSchema = z.object({
   version: z.number().int().min(0),
   idempotencyKey: z.string().optional(),
   lines: z.array(OrderLineSchema),
+  shipping: MoneySchema.optional(),
   total: MoneySchema,
   customer: CustomerSchema.optional(),
   payment: z.object({

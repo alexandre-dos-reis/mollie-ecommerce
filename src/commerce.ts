@@ -103,6 +103,11 @@ export type CartItem = {
 export type CheckoutInput = {
   /** At least one item. Prices, stock, and currency are validated. */
   items: CartItem[];
+  /**
+   * Flat shipping cost, added to the order total and charged with the
+   * payment. Must use the cart's currency. Omit it, or pass zero, for none.
+   */
+  shipping?: Money;
   customer?: Customer;
   /**
    * Payment description shown on the customer's statement. Defaults to a
@@ -398,7 +403,8 @@ export function createCommerce(options: CommerceOptions) {
     // handler — which is where they are made atomic.
     const quantities = cartQuantities(input.items);
     const lines = priceCart(await storage.loadSkus([...quantities.keys()]), quantities);
-    const total = sum(lines.map((line) => line.total));
+    const shipping = checkedShipping(input.shipping, lines[0]!.unitPrice.currency);
+    const total = sum([...lines.map((line) => line.total), ...(shipping ? [shipping] : [])]);
     const reserveStock = shouldReserveStock
       ? lines.map((line) => ({ skuId: line.skuId, quantity: line.quantity }))
       : [];
@@ -411,6 +417,7 @@ export function createCommerce(options: CommerceOptions) {
         version: 0,
         idempotencyKey: input.idempotencyKey,
         lines,
+        shipping,
         total,
         customer: input.customer,
         payment: { state: "created", amountRefunded: money(0, total.currency) },
@@ -437,6 +444,7 @@ export function createCommerce(options: CommerceOptions) {
         description: input.description ?? describeOrder(draft),
         amount: draft.total,
         lines: draft.lines,
+        shipping: draft.shipping,
         customer: input.customer,
         redirectUrl: input.redirectUrl ?? options.redirectUrl,
         cancelUrl: input.cancelUrl ?? options.cancelUrl,
@@ -634,7 +642,7 @@ export function createCommerce(options: CommerceOptions) {
      * @throws `sku_not_found` an item references an unknown SKU.
      * @throws `sku_inactive` a SKU has `active: false`.
      * @throws `out_of_stock` insufficient stock; nothing is reserved.
-     * @throws `currency_mismatch` the cart mixes currencies.
+     * @throws `currency_mismatch` the cart mixes currencies, or `shipping` is in another one.
      */
     checkout,
 
@@ -795,6 +803,24 @@ export function describeOrder(order: Order): string {
   const rest = order.lines.length - 1;
   const items = rest > 0 ? ` + ${rest} more` : "";
   return `Order ${order.id}: ${first.quantity}× ${first.name}${items}`;
+}
+
+/**
+ * The shipping to store on the order: `undefined` when there is none, so an
+ * order without shipping looks exactly like one from before this field.
+ */
+function checkedShipping(shipping: Money | undefined, currency: string): Money | undefined {
+  if (!shipping || shipping.cents === 0) return undefined;
+  if (!Number.isInteger(shipping.cents) || shipping.cents < 0) {
+    throw new TypeError(`shipping expects non-negative integer minor units, got ${shipping.cents}`);
+  }
+  if (shipping.currency !== currency) {
+    throw new CommerceError("currency_mismatch", "shipping must use the cart's currency", {
+      expected: currency,
+      found: shipping.currency,
+    });
+  }
+  return shipping;
 }
 
 function amountForLines(

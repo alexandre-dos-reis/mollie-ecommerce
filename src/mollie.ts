@@ -61,7 +61,7 @@ export function createMollieGateway(options: MollieGatewayOptions = {}): Payment
             webhookUrl: input.webhookUrl,
             // Mollie validates against its own locale enum; pass through as-is.
             locale: input.customer?.locale as Locale2 | undefined,
-            lines: sendLines ? input.lines.map(toMollieLine) : undefined,
+            lines: sendLines ? toMollieLines(input) : undefined,
             // Lets you find the order from the Mollie dashboard.
             metadata: { orderId: input.orderId },
           },
@@ -160,6 +160,22 @@ function toGatewayState(status: string | null | undefined): GatewayPaymentState 
   const found = GATEWAY_STATES.find((state) => state === status);
   // Unknown statuses are treated as still open rather than silently "paid".
   return found ?? "open";
+}
+
+/** Mollie rejects lines that do not add up to the amount, so shipping is one. */
+function toMollieLines(input: CreatePaymentInput) {
+  const lines = input.lines.map(toMollieLine);
+  if (!input.shipping) return lines;
+  return [
+    ...lines,
+    {
+      type: "shipping_fee" as const,
+      description: "Shipping",
+      quantity: 1,
+      unitPrice: toMollieAmount(input.shipping),
+      totalAmount: toMollieAmount(input.shipping),
+    },
+  ];
 }
 
 function toMollieLine(line: OrderLine) {

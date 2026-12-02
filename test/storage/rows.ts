@@ -29,6 +29,8 @@ export type OrderRow = {
   idempotency_key: string | null;
   currency: string;
   total_cents: number;
+  /** `null` when the order has no shipping. */
+  shipping_cents: number | null;
   amount_refunded_cents: number;
   payment_state: string;
   payment_id: string | null;
@@ -81,6 +83,7 @@ export function orderToRow(order: Order): OrderRow {
     idempotency_key: order.idempotencyKey ?? null,
     currency: order.total.currency,
     total_cents: order.total.cents,
+    shipping_cents: order.shipping?.cents ?? null,
     amount_refunded_cents: order.payment.amountRefunded.cents,
     payment_state: order.payment.state,
     payment_id: order.payment.id ?? null,
@@ -110,6 +113,7 @@ export function rowToOrder(row: OrderRow): Order {
     version: row.version,
     idempotencyKey: row.idempotency_key ?? undefined,
     lines: JSON.parse(row.lines) as OrderLine[],
+    shipping: row.shipping_cents === null ? undefined : money(row.shipping_cents, row.currency),
     total: money(row.total_cents, row.currency),
     customer: hasCustomer ? customer : undefined,
     payment: {
@@ -157,6 +161,7 @@ CREATE TABLE IF NOT EXISTS orders (
   idempotency_key       TEXT,
   currency              TEXT NOT NULL,
   total_cents           INTEGER NOT NULL,
+  shipping_cents        INTEGER,
   amount_refunded_cents INTEGER NOT NULL DEFAULT 0,
   payment_state         TEXT NOT NULL,
   payment_id            TEXT,
