@@ -61,6 +61,8 @@ export type CreatePaymentInput = {
   description: string;
   amount: Money;
   lines: OrderLine[];
+  /** Part of `amount`; sent as its own line when the gateway sends lines. */
+  shipping?: Money;
   customer?: Customer;
   redirectUrl?: string;
   cancelUrl?: string;

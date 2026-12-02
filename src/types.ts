@@ -114,7 +114,12 @@ export type Order = {
   /** Set when checkout was called with a key; unique per order. */
   idempotencyKey?: string;
   lines: OrderLine[];
-  /** Sum of the line totals. */
+  /**
+   * Shipping charged on top of the lines, as passed to checkout. Absent when
+   * the order has none.
+   */
+  shipping?: Money;
+  /** Sum of the line totals, plus `shipping`. This is what the payment charges. */
   total: Money;
   customer?: Customer;
   payment: {

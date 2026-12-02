@@ -84,6 +84,63 @@ for (const [name, makeDb] of Object.entries(databases)) {
       expect(order.delivery.state).toBe("not_started");
     });
 
+    test("checkout adds shipping to the total and charges it", async () => {
+      const { order } = await commerce.checkout({
+        items: [{ skuId: "mug", quantity: 2 }],
+        shipping: money(490, "EUR"),
+      });
+
+      expect(order.shipping).toEqual(money(490, "EUR"));
+      expect(order.total).toEqual(money(2990, "EUR"));
+      expect(gateway.payments.get(order.payment.id!)!.amount).toEqual(money(2990, "EUR"));
+
+      const stored = await commerce.getOrder(order.id);
+      expect(stored?.shipping).toEqual(money(490, "EUR"));
+      expect(stored?.total).toEqual(money(2990, "EUR"));
+    });
+
+    test("zero or absent shipping leaves no shipping on the order", async () => {
+      const none = await commerce.checkout({ items: [{ skuId: "mug" }] });
+      const zero = await commerce.checkout({
+        items: [{ skuId: "mug" }],
+        shipping: money(0, "EUR"),
+      });
+
+      for (const { order } of [none, zero]) {
+        expect(order.shipping).toBeUndefined();
+        expect(order.total).toEqual(money(1250, "EUR"));
+      }
+    });
+
+    test("shipping must use the cart's currency and be positive", async () => {
+      await expect(
+        commerce.checkout({ items: [{ skuId: "mug" }], shipping: money(490, "USD") }),
+      ).rejects.toThrow(/shipping must use the cart's currency/);
+      await expect(
+        commerce.checkout({ items: [{ skuId: "mug" }], shipping: { cents: -1, currency: "EUR" } }),
+      ).rejects.toThrow(/non-negative/);
+      expect(await commerce.findOrders()).toHaveLength(0);
+    });
+
+    test("a full refund gives the shipping back, a line refund does not", async () => {
+      const { order } = await commerce.checkout({
+        items: [{ skuId: "mug", quantity: 2 }],
+        shipping: money(490, "EUR"),
+      });
+      gateway.setState(order.payment.id!, "paid");
+      await commerce.syncOrder(order.id);
+
+      const line = await commerce.refund({
+        orderId: order.id,
+        lines: [{ skuId: "mug", quantity: 1 }],
+      });
+      expect(line.refund.amount).toEqual(money(1250, "EUR"));
+
+      const rest = await commerce.refund({ orderId: order.id });
+      expect(rest.refund.amount).toEqual(money(1740, "EUR"));
+      expect(rest.order.payment.state).toBe("refunded");
+    });
+
     test("checkout merges duplicate cart lines", async () => {
       const { order } = await commerce.checkout({
         items: [{ skuId: "mug" }, { skuId: "mug", quantity: 2 }],

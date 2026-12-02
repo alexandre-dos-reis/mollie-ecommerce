@@ -137,6 +137,17 @@ export function describeCommerceStorage(
     }
   }
 
+  test(`${name}: an order's shipping survives the round-trip`, async () => {
+    const shipped = order({ shipping: money(490, "EUR"), total: money(2990, "EUR") });
+    const result = await storage.createOrder({ order: shipped, reserveStock: [] });
+    expect(result.status).toBe("created");
+    if (result.status !== "created") return;
+
+    const found = await storage.findOrder("ord_1");
+    expect(found?.shipping).toEqual(money(490, "EUR"));
+    expect(found?.total).toEqual(money(2990, "EUR"));
+  });
+
   test(`${name}: createOrder with no reservation leaves stock alone`, async () => {
     const result = await storage.createOrder({ order: order(), reserveStock: [] });
     expect(result.status).toBe("created");
